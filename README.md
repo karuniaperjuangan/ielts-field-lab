@@ -1,61 +1,151 @@
 # IELTS Coach
 
-Scores Listening, Reading, Writing and Speaking on your Mac and shows your progress.
+A local web app that scores IELTS Listening, Reading, Writing and Speaking practice and tracks your progress.
+It runs on your Mac. Scores, recordings and feedback stay in the `data/` folder.
+
+The bands are practice estimates. This is not an official IELTS product.
+
+## What you get
+- **Dashboard:** your latest band per skill, the overall band, your target and a history chart.
+- **Listening and Reading:** marking against an answer key, with mistakes explained and grouped by question type.
+- **Writing:** a band for each criterion, quoted mistakes with corrections, and next steps.
+- **Speaking:** Parts 1 to 3 with several recordings each, bands per part and overall, a clickable transcript,
+  unclear sounds and fluency measurements.
+- **Accuracy:** compare the app with real examiner bands and correct its later scores.
+
+## Requirements
+- A Mac with an M-series chip. 16 GB of memory is recommended.
+- Python 3.11, 3.12 or 3.13 (`brew install python@3.12`).
+- About 3 GB of free disk space for packages and speech models.
+- Internet for the first run, to download packages and models.
+- For Writing and Speaking bands, a scoring model. See [Choose a scoring model](#choose-a-scoring-model).
 
 ## Start
-Needs a Mac with an M-series chip and about 12 GB of free disk space. 16 GB of memory is recommended.
 
-In Terminal, run:
-
-    cd ~/Downloads/ielts-coach
-    bash start.sh prepare-onnx    # once: installs ONNX Runtime, downloads and exports a tiny model
-    bash start.sh onnx            # keep this running
-
-Then, in a second Terminal:
-
+    git clone https://github.com/kaylaque/ielts-field-lab.git
+    cd ielts-field-lab
     bash start.sh
 
-If Python is missing, run `brew install python@3.12` first.
+The first run installs the packages. The app then opens at http://127.0.0.1:8321. Press Ctrl+C to stop it.
+The speech models download the first time you score a recording. After an update, restart the app.
 
-The bundled tiny model (`sshleifer/tiny-gpt2`) only tests the service. It cannot score Writing or Speaking:
-those attempts end in an error, not a band. Use an online model, or your own model (below), to score them.
+Listening and Reading work straight away. Writing and Speaking need a scoring model.
 
-`start.sh check` tests the real speech and scoring models on your Mac. It needs a scoring model that can really mark.
+## Choose a scoring model
+The scoring model marks Writing, and Speaking fluency, vocabulary and grammar.
 
-## Use your own ONNX model
-Run `.venv/bin/python app/onnx_service.py --model-dir <folder>`. The folder needs an Optimum-compatible
-causal language model ONNX export and its tokenizer. The local service handles text only.
+### Online model (needed for real scores)
+1. Copy `.env.example` to `.env` and add your key.
+2. Restart the app.
+3. In **Settings**, choose **Online (OpenAI-compatible)**, then enter the model name and the address
+   (the part before `/chat/completions`).
+
+Your text and transcripts are sent to that service. Recordings stay on your Mac.
+
+### Local ONNX service (for testing the setup)
+
+    bash start.sh prepare-onnx    # once: installs ONNX Runtime, downloads and exports a tiny model
+    bash start.sh onnx            # keep this running, and start the app in a second Terminal
+
+The bundled model, `sshleifer/tiny-gpt2`, only proves that the service works. It cannot mark: Writing and Speaking
+tests end in an error, not a band.
+
+You can serve another Optimum-compatible causal language model export with its tokenizer:
+
+    .venv/bin/python app/onnx_service.py --model-dir <folder>
+
+The app currently asks the local service for at most 128 new tokens (the service accepts up to 256). That is too
+short for a full marking reply, so raise both limits in `app/judge.py` and `app/onnx_service.py` before you rely
+on a local model. The local service handles text only, so it cannot read a Task 1 chart image.
+
+## Add a test
+Open **Add test** and choose a skill.
+
+| Skill | What to add |
+|---|---|
+| Listening, Reading | Your answers and the answer key, one per line |
+| Writing | The question and your text for Task 1, Task 2 or both. A chart image is optional for Task 1 |
+| Speaking | Under Part 1, 2 or 3, a recording for each question. Record in the browser or choose audio files |
+
+In the answer key, use ` / ` between accepted answers, `( )` for optional words and `{ }` for answers in any order.
+
+For Speaking, **Choose audio files** fills the empty questions in file-name order. Recordings should contain only
+your voice. If marking fails, the test shows an error and no results, including pronunciation.
+
+To add many items at once, import a CSV file. See [examples/README.md](examples/README.md).
+A CSV speaking row holds one recording.
 
 ## How each skill is scored
 | Skill | Method |
 |---|---|
-| Listening, Reading | Answer key and the published conversion table. No AI. |
-| Writing | The scoring model marks each criterion from `guidelines/`, three times, and the app averages the marks. |
-| Speaking: fluency, vocabulary, grammar | Same model, from the Qwen3-ASR transcript plus measured pauses and speed. |
-| Speaking: pronunciation | An int4 XLS-R model (ONNX Runtime, [AGPL-3.0](https://huggingface.co/kaylazima/xlsr-english-01-c22-wide-kd-gptq-int4-onnx)) compares every sound you made with the expected US and UK sounds. |
+| Listening, Reading | Answer key and the published conversion table. No AI |
+| Writing | The scoring model marks each criterion three times, and the app averages the marks |
+| Speaking: fluency, vocabulary, grammar | The scoring model, from the transcript plus measured pauses and speed |
+| Speaking: pronunciation | A speech model compares each sound you made with the expected US and UK sounds |
 
-## Add a Speaking test
-In **Add test**, choose Speaking. Under Part 1, 2 or 3, add each question with its own recording, or choose several
-audio files at once. They fill the empty rows in file-name order. The result shows bands for each part and for all parts.
+With several Speaking parts, each part is marked separately. The overall band for each criterion is the average
+of the parts, weighted by recording length.
+
+The marking guide is in `guidelines/`. The app reads the `.md` files, and you can edit them. The `.csv` files are
+reference copies of the Speaking descriptors and are not read. After you edit the guide, mark your examiner-scored
+samples again. The overall rounding rules are in [guidelines/scoring.md](guidelines/scoring.md).
 
 ## Make it accurate
-The Accuracy tab is the important part. Import samples with real examiner bands (`examples/README.md`).
-The app marks them blind, shows its average error, and corrects its later scores from 5 samples per type.
+Open the **Accuracy** tab and import samples with real examiner bands. The app marks them without seeing those
+bands, shows its average error, and corrects its later scores from 5 samples per type. Aim for 20 or more.
 
 ## Limits
-- Writing and Speaking bands are estimates until you have checked them in the Accuracy tab.
+- Writing and Speaking bands are unchecked estimates until you compare them in the Accuracy tab.
 - The curve from sound accuracy to pronunciation band is a starting guess, not an IELTS table.
-- Speech recognition can write the word you meant rather than the sound you made, or a different real word. Then a mispronunciation can be missed.
+- The pronunciation model can report the British vowel in "lot" or "not" as a mistake, even from a native speaker.
+- It can also miss real mistakes. Check flagged sounds by ear.
+- Speech recognition can write the word you meant rather than the sound you made.
 - Word stress and rhythm are not scored directly. Only sounds, pauses and pitch movement are.
-- Recordings should contain only your voice, not the examiner's.
 
-## Use an online model instead
-In Settings choose "Online (OpenAI-compatible)" and put `JUDGE_API_KEY=...` in a file called `.env` in this folder.
-Your text and transcripts then leave the Mac. Recordings do not.
+## Models
 
-OpenCode Go: address `https://opencode.ai/inference/go/openai/v1`, model IDs at https://opencode.ai/inference/go/v1/models.
-Only models served on chat/completions work here. Go is designed for coding agents, so check its terms first.
+| Purpose | Model | Download |
+|---|---|---|
+| Transcript | `moona3k/mlx-qwen3-asr-0.6b-8bit` (a 1.7B option is in Settings) | about 800 MB |
+| Pronunciation | [`kaylazima/xlsr-english-01-c22-wide-kd-gptq-int4-onnx`](https://huggingface.co/kaylazima/xlsr-english-01-c22-wide-kd-gptq-int4-onnx), AGPL-3.0 | about 180 MB |
+| Local test service | `sshleifer/tiny-gpt2` | under 10 MB |
 
-## Files
-`data/` holds your scores and recordings. Back it up. `guidelines/` is the marking guide, and you can edit it.
-Tests: `.venv/bin/python -m unittest discover tests`
+The models are not part of this repository. Each has its own license.
+
+## Your data
+- `data/` holds the database and recordings. Back it up.
+- Deleting a test in the app also deletes its recordings.
+- `.gitignore` excludes `data/`, `draft_data/`, `.env`, audio files and models. Keep personal files in those places.
+- The app and the local service accept connections from your Mac only.
+
+## Development
+
+    .venv/bin/python -m unittest discover tests    # no model downloads needed
+    bash start.sh check                            # real speech and scoring models
+
+`start.sh check` also needs a scoring model that can really mark.
+
+| Path | Contents |
+|---|---|
+| `app/server.py` | Web server, database, job queue and API |
+| `app/judge.py` | Prompts and scoring model calls |
+| `app/speech.py` | Transcript, pronunciation, fluency and pitch |
+| `app/scoring.py` | Band tables, answer marking and calibration |
+| `app/onnx_service.py` | Local ONNX text service, port 8322 |
+| `app/index.html` | The whole web page |
+| `app/check.py` | Self-check on real models |
+| `guidelines/` | Marking guide |
+| `tests/` | Automated tests |
+
+Set `PORT` to change the app's port and `IELTS_DATA` to use another data folder.
+
+### Add a Speaking test from a script
+Upload each 16 kHz mono WAV file with `POST /api/files`, which returns `{"name": ...}`. Then send
+`POST /api/tests`:
+
+```json
+{"skill": "speaking", "title": "Mock 1", "input": {"parts": [
+  {"part": 1, "question": "Do you work or study?", "audio": "<name>"},
+  {"part": 3, "question": "How has shopping changed?", "audio": "<name>"}
+]}}
+```
