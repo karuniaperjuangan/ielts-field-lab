@@ -1,0 +1,8 @@
+mlx-qwen3-asr==0.4.4
+torch>=2.6
+transformers>=4.50,<6
+phonemizer-fork>=3.3.2
+espeakng-loader>=0.2.4
+praat-parselmouth>=0.4.6
+numpy
+onnxruntime==1.32.0

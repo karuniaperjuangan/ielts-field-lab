@@ -1,0 +1,17 @@
+# Personal: scores, feedback, transcripts and recordings
+data/
+draft_data/
+*.db
+*.wav
+*.mp3
+*.m4a
+
+# Secrets
+.env
+
+# Downloaded or generated
+models/
+*.onnx
+.venv/
+__pycache__/
+.DS_Store

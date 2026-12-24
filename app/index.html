@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IELTS Coach</title>
+<style>
+:root{color-scheme:light dark;--bg:#f9f9f7;--card:#fcfcfb;--ink:#0b0b0b;--mute:#52514e;--line:#e1e0d9;--axis:#c3c2b7;--blue:#257de0;--btn:#1f5fae;--ok:#006300;--bad:#b42323;--warn:#fff3d6;--warnink:#5a4100;--soft:#eef3fa}
+@media(prefers-color-scheme:dark){:root{--bg:#0d0d0d;--card:#1a1a19;--ink:#fff;--mute:#c3c2b7;--line:#2c2c2a;--axis:#4a4a46;--blue:#338ced;--btn:#2567b8;--ok:#5fcf5f;--bad:#ff8a8a;--warn:#3a2d0b;--warnink:#ffe2a0;--soft:#1f2937}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
+header,main{max-width:960px;margin:auto;padding:0 20px}
+header{display:flex;gap:24px;align-items:center;flex-wrap:wrap;padding-top:20px;padding-bottom:12px}
+h1{font-size:20px;margin:0}h2{font-size:18px;margin:32px 0 12px}h3{font-size:16px;margin:20px 0 6px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+button,.file{font:inherit;border:1px solid var(--axis);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;cursor:pointer;display:inline-block}
+button.main{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+nav button{border-color:transparent;background:none;color:var(--mute)}
+nav button[aria-current=true],.seg button[aria-pressed=true]{background:var(--soft);color:var(--ink);font-weight:600;border-color:var(--blue)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.file:focus-within{outline:3px solid var(--blue)}.file input{position:absolute;opacity:0;width:1px;height:1px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.big{font-size:34px;font-weight:650;line-height:1.1}.mute{color:var(--mute);font-size:14px}
+.over{display:flex;gap:28px;align-items:end;flex-wrap:wrap;margin:8px 0 16px}.over .big{font-size:52px}
+svg{display:block;width:100%;height:90px;margin-top:8px;overflow:visible}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;color:var(--mute);font-size:14px}
+td,th{padding:9px 8px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.link{border:0;background:none;padding:0;color:var(--blue);text-align:left;text-decoration:underline;text-underline-offset:3px}
+.scroll{overflow-x:auto}
+label{display:block;margin:14px 0 4px;font-weight:500}
+input:not([type=file]),select,textarea{font:inherit;width:100%;padding:9px 11px;border:1px solid var(--axis);border-radius:8px;background:var(--card);color:var(--ink)}
+textarea{min-height:110px;resize:vertical}textarea.tall{min-height:220px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.note{background:var(--warn);color:var(--warnink);border-radius:8px;padding:10px 14px;margin:12px 0}
+.err{color:var(--bad)}.good{color:var(--ok)}
+.crit{border-top:1px solid var(--line);padding:12px 0}.crit b{font-size:18px}
+.fix{margin:8px 0 0 0;padding-left:18px}.fix li{margin:4px 0}q{font-style:italic}
+.say{line-height:2.1}.w{border:0;background:none;padding:1px 2px;border-radius:4px;display:inline}
+.w.mid{text-decoration:underline dotted 2px;text-underline-offset:5px}.w.low{color:var(--bad);text-decoration:underline wavy 1.5px;text-underline-offset:5px;font-weight:600}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);padding:5px 9px;border-radius:6px;font-size:13px;z-index:9}
+@media(max-width:560px){.hide{display:none}}
+</style>
+</head>
+<body>
+<header><h1>IELTS Coach</h1>
+<nav aria-label="Main"><button data-go="home">Dashboard</button><button data-go="add">Add test</button><button data-go="acc">Accuracy</button><button data-go="set">Settings</button></nav></header>
+<main>
+<div id="health" class="note" role="status" hidden></div>
+<section id="home"></section>
+<section id="add" hidden></section>
+<section id="acc" hidden></section>
+<section id="set" hidden></section>
+<section id="one" hidden></section>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const b1=v=>v==null?"–":Number(v).toFixed(1);
+const SK=["listening","reading","writing","speaking"],cap=s=>s[0].toUpperCase()+s.slice(1);
+const NAME={TA:"Task achievement",TR:"Task response",CC:"Coherence and cohesion",LR:"Vocabulary",GRA:"Grammar",FC:"Fluency and coherence",P:"Pronunciation"};
+const KIND={task1:"Writing Task 1",task2:"Writing Task 2",speaking:"Speaking"};
+let S={},view="home",openId=null,lastHome="";
+async function api(path,opt){const r=await fetch(path,opt),j=await r.json();if(!r.ok)throw Error(j.error||"Something went wrong");return j}
+const post=(p,d)=>api(p,{method:"POST",body:JSON.stringify(d||{})});
+function show(v){view=v;for(const id of["home","add","acc","set","one"])$("#"+id).hidden=id!==v;$$("nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.go===v));scrollTo(0,0)}
+$$("nav button").forEach(b=>b.onclick=()=>go(b.dataset.go));
+async function go(v){if(rec)stopRec();show(v);if(v==="home"){lastHome="";await refresh()}if(v==="add")drawAdd();if(v==="acc"){lastAcc="";await drawAcc()}if(v==="set")drawSet()}
+
+/* ---------- dashboard ---------- */
+function chart(rows,target){
+  if(!rows.length)return'<p class="mute">No scores yet</p>';
+  const W=220,H=90,L=20,R=10,lo=Math.max(0,Math.min(4,...rows.map(r=>r.band))),y=v=>8+(9-v)/(9-lo)*(H-18),x=i=>rows.length<2?(L+W-R)/2:L+i*(W-L-R)/(rows.length-1);
+  const pts=rows.map((r,i)=>[x(i),y(r.band)]);
+  return`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Bands over time: ${rows.map(r=>b1(r.band)).join(", ")}">
+  <line x1="${L}" x2="${W-R}" y1="${y(lo)}" y2="${y(lo)}" stroke="var(--axis)"/><text x="0" y="${y(lo)+4}" font-size="11" fill="var(--mute)">${lo}</text><text x="0" y="${y(9)+4}" font-size="11" fill="var(--mute)">9</text>
+  <line x1="${L}" x2="${W-R}" y1="${y(target)}" y2="${y(target)}" stroke="var(--mute)" stroke-dasharray="3 4"/>
+  <polyline points="${pts.map(p=>p.join()).join(" ")}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round"/>
+  ${pts.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="var(--blue)" stroke="var(--card)" stroke-width="2"/><circle class="hit" cx="${p[0]}" cy="${p[1]}" r="12" fill="transparent" data-tip="${esc(rows[i].day)}: ${b1(rows[i].band)}"/>`).join("")}</svg>`}
+function status(t){return t.status==="done"?`<b>${b1(t.band)}</b>`:t.status==="error"?'<span class="err">Failed</span>':`<span class="mute">${esc(t.note||"Waiting")}</span>`}
+function drawHome(){
+  const key=JSON.stringify([S.tests,S.settings]);if(key===lastHome)return;lastHome=key;
+  const target=+S.settings.target;
+  $("#home").innerHTML=`<div class="over"><div><div class="mute">Overall band</div><div class="big">${b1(S.overall)}</div></div>
+  <div class="mute">${S.overall==null?"Shows after one score in every skill.":"Average of your latest score in each skill."}<br>Target ${b1(target)} (dashed line)</div></div>
+  <div class="grid">${SK.map(s=>`<div class="card"><div>${cap(s)}</div><div class="big">${b1(S.latest[s])}</div>${chart(S.tests.filter(t=>t.skill===s&&t.status==="done").reverse().slice(-12),target)}</div>`).join("")}</div>
+  <h2>All scores</h2>${S.tests.length?`<div class="scroll"><table><tr><th>Date</th><th>Test</th><th class="hide">Skill</th><th class="n">Band</th></tr>${S.tests.map(t=>`<tr><td class="n">${esc(t.day)}</td><td><button class="link" data-open="${t.id}">${esc(t.title)}</button></td><td class="hide">${cap(t.skill)}</td><td class="n">${status(t)}</td></tr>`).join("")}</table></div>`:'<p>No tests yet.</p><button class="main" data-add>Add your first test</button>'}`;
+  $$("[data-open]").forEach(b=>b.onclick=()=>openTest(+b.dataset.open));const a=$("[data-add]");if(a)a.onclick=()=>go("add")}
+document.addEventListener("mousemove",e=>{const t=e.target.dataset?.tip,b=$("#tip");b.hidden=!t;if(t){b.textContent=t;b.style.left=Math.min(e.clientX+12,innerWidth-170)+"px";b.style.top=e.clientY-34+"px"}});
+async function refresh(){S=await api("/api/state");if(view==="home")drawHome()}
+
+/* ---------- one result ---------- */
+const FL={words_per_minute:"Words per minute",pauses_per_minute:"Pauses per minute (0.5 s or longer)",pauses_inside_phrases_per_minute:"Pauses inside a phrase, per minute",hesitation_sounds_per_minute:"Pauses filled with a sound, per minute",longest_pause_seconds:"Longest pause (seconds)",repeated_words:"Repeated words"};
+function trust(c){return !c.n?'<div class="note">Not checked against real examiner scores yet, so treat this band as a rough guide. Add scored samples in the Accuracy tab.</div>':`<p class="mute">On your ${c.n} examiner-scored sample${c.n>1?"s":""}, the app was off by ${c.mae} band on average.${c.corrected?"":" It starts correcting itself at 5 samples."}</p>`}
+function crits(r){const f=r.feedback;return Object.entries(r.criteria).map(([c,v])=>{const x=f[c];return`<div class="crit"><b>${b1(v)}</b> ${NAME[c]}${x?`<div>${esc(x.reason)}</div>${x.evidence.length?`<ul class="fix">${x.evidence.map(e=>`<li><q>${esc(e.quote)}</q> → <b style="font-size:inherit">${esc(e.fix)}</b><div class="mute">${esc(e.problem)}</div></li>`).join("")}</ul>`:""}`:c==="P"?"<div>Measured from your audio. Details below.</div>":""}</div>`}).join("")}
+function lists(f){const l=(h,a)=>a.length?`<h3>${h}</h3><ul class="fix">${a.map(s=>`<li>${esc(s)}</li>`).join("")}</ul>`:"";return l("What to do next",f.next_steps)+l("What went well",f.strengths)}
+function sounds(a){return a.problem_sounds.length?`<table><tr><th>Sound</th><th>Unclear</th><th>Heard as</th><th>Practise these words</th></tr>${a.problem_sounds.map(p=>`<tr><td>/${esc(p.sound)}/</td><td class="n">${p.wrong} of ${p.total}</td><td>${p.heard==="(missing)"?"missing":p.heard?"/"+esc(p.heard)+"/":"–"}</td><td>${esc(p.words.join(", "))}</td></tr>`).join("")}</table>`:"<p>No repeated problem sounds.</p>"}
+function fluencyView(a){return`<table>${Object.entries(FL).filter(([k])=>k in a.fluency).map(([k,n])=>`<tr><td>${n}</td><td class="n">${a.fluency[k]}</td></tr>`).join("")}</table>`}
+// n: which recording on the page, so each has its own player
+function transcriptView(a,n){return`<div class="card say">${a.words.map((w,i)=>`<button class="w ${w.score==null?"":w.score<.5?"low":w.score<.7||w.phones.some(p=>p.q<.3)?"mid":""}" data-r="${n}" data-w="${i}">${esc(w.text)}</button>`).join(" ")}</div><p id="wd${n}" aria-live="polite" class="mute">&nbsp;</p><audio id="au${n}" preload="none" controls style="width:100%"></audio>`}
+const HEAR='<p class="mute">Click a word to hear it. Wavy red words were unclear, dotted words had an unclear sound.</p>';
+function speechView(a){return`<h2>Pronunciation</h2><p>${Math.round(a.sound_accuracy*100)}% sound clarity.${a.pitch_movement!=null&&a.pitch_movement<1.5?" Your voice is quite flat. Raise your pitch on the important word in each sentence.":""}</p>
+  ${sounds(a)}<h3>Transcript</h3>${HEAR}${transcriptView(a,0)}<h2>Fluency</h2>${fluencyView(a)}`}
+function partsView(r){let n=0;const P=r.parts,rows=[...Object.keys(r.criteria).map(c=>[NAME[c],c]),["Band",null]];
+  return`${r.marked_by?`<p class="mute">Fluency, vocabulary and grammar marked by ${esc(r.marked_by)}.</p>`:""}${r.missing.length?`<div class="note">Part ${r.missing.join(" and ")} is not included, so this is not a full Speaking score.</div>`:""}
+  <h2>Breakdown</h2><div class="scroll"><table><tr><th>Criterion</th>${P.map(p=>`<th class="n">Part ${p.part}</th>`).join("")}<th class="n">All parts</th></tr>${rows.map(([name,c])=>`<tr><td>${name}</td>${P.map(p=>`<td class="n">${b1(c?p.criteria[c]:p.band)}</td>`).join("")}<td class="n"><b>${b1(c?r.criteria[c]:r.band)}</b></td></tr>`).join("")}</table></div>
+  ${lists(r.feedback)}<h3>Pronunciation, all parts</h3><p>${esc(r.feedback.P.reason)}</p>${sounds(r.speech)}<h3>Fluency measurements, all parts</h3>${fluencyView(r.speech)}
+  ${P.map(p=>`<h2>Part ${p.part}: band ${b1(p.band)}</h2>${p.spread>1?`<p class="mute">The marking passes disagreed by ${p.spread} bands, so this score is less certain.</p>`:""}${crits(p)}${lists(p.feedback)}
+    <details><summary>Problem sounds and fluency measurements</summary>${sounds(p.speech)}${fluencyView(p.speech)}</details>
+    <details><summary>Recordings and transcripts (${p.recordings.length})</summary>${HEAR}${p.recordings.map(a=>`<h3>${esc(a.question)}</h3>${transcriptView(a,n++)}`).join("")}</details>`).join("")}`}
+async function openTest(id){openId=id;const t=await api("/api/tests/"+id);show("one");const r=t.result,i=t.input;let h="";
+  if(t.status==="error")h=`<p class="err">${esc(t.note)}</p>`;
+  else if(t.status!=="done")h=`<p role="status">${esc(t.note||"Waiting")}…</p>`;
+  else if(r.items){const wrong=r.items.filter(x=>!x.ok);h=`<p>${r.raw} of ${r.total} correct.${r.estimated?" This band is an estimate, because "+(r.total!==40?"the test does not have 40 questions.":"there is no published table below band 4."):""}</p>
+    ${Object.keys(r.types).length>1?`<h3>By question type</h3><table>${Object.entries(r.types).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${v.right} of ${v.total}</td></tr>`).join("")}</table>`:""}
+    <h3>${wrong.length?"Mistakes":"Everything correct"}</h3>${wrong.length?`<div class="scroll"><table><tr><th>No.</th><th>You wrote</th><th>Answer</th><th>Why</th></tr>${wrong.map(x=>`<tr><td class="n">${x.n}</td><td>${esc(x.given)||"–"}</td><td>${esc(x.key)}</td><td>${esc(x.why)}</td></tr>`).join("")}</table></div>`:""}`}
+  else if(r.tasks)h=Object.entries(r.tasks).map(([k,x])=>`<h2>Task ${k[4]}: band ${b1(x.band)}</h2>${trust(x.checked)}<p class="mute">${x.words} words.${x.words<(k==="task1"?150:250)?` Below the ${k==="task1"?150:250}-word minimum.`:""}${k==="task1"&&!i.task1.image?" No chart image was added, so your figures were not checked.":""}${x.spread>1?` The marking passes disagreed by ${x.spread} bands, so this score is less certain.`:""}</p>${crits(x)}${lists(x.feedback)}<details><summary>Your text</summary><p style="white-space:pre-wrap">${esc(i[k].response)}</p></details>`).join("")+(Object.keys(r.tasks).length<2?'<p class="mute">Only one task was marked. The real Writing band needs both.</p>':"");
+  else if(r.parts)h=trust(r.checked)+partsView(r);
+  else h=trust(r.checked)+(r.speech.seconds<120?'<p class="mute">Short recording. Two minutes or more gives a steadier score.</p>':"")+crits(r)+lists(r.feedback)+speechView(r.speech);
+  $("#one").innerHTML=`<div class="row"><button data-back>Back</button></div><h2 style="font-size:22px">${esc(t.title)}</h2><div class="mute">${cap(t.skill)}, ${esc(t.day)}</div>${t.status==="done"?`<div class="big" style="margin:8px 0">${b1(t.band)}</div>`:""}${h}<div class="row" style="margin:32px 0">${["done","error"].includes(t.status)?'<button data-retry>Score again</button>':""}<button data-del>Delete</button></div>`;
+  $("[data-back]").onclick=()=>go("home");
+  if($("[data-retry]"))$("[data-retry]").onclick=async()=>{await post(`/api/tests/${id}/retry`);openTest(id)};
+  $("[data-del]").onclick=async()=>{if(confirm("Delete this test and its recording?")){await api("/api/tests/"+id,{method:"DELETE"});go("home")}};
+  if(r?.speech){const recs=r.parts?r.parts.flatMap(p=>p.recordings):[{...r.speech,audio:i.audio}];
+    recs.forEach(async(a,n)=>{const au=$("#au"+n),blob=await(await fetch("/files/"+a.audio)).blob();au.src=URL.createObjectURL(blob)});
+    $$("[data-w]").forEach(b=>b.onclick=()=>{const n=b.dataset.r,au=$("#au"+n),w=recs[n].words[b.dataset.w],end=w.end+.15;au.ontimeupdate=()=>{if(au.currentTime>=end){au.pause();au.ontimeupdate=null}};au.currentTime=Math.max(0,w.start-.1);au.play();$("#wd"+n).textContent=w.phones.length?w.phones.map(p=>`/${p.p}/ ${Math.round(p.q*100)}%${p.heard?(p.heard==="(missing)"?" (missing)":" (heard /"+p.heard+"/)"):""}`).join("   "):"Short weak word, not scored."})}
+  if(["waiting","running"].includes(t.status))setTimeout(()=>{if(view==="one"&&openId===id)openTest(id)},2500)}
+
+/* ---------- add ---------- */
+let skill="writing",image=null,rec=null,busy=false;
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+function drawAdd(){image=null;
+  const f={writing:`<h3>Task 1</h3><label for="p1">Question</label><textarea id="p1"></textarea>
+    <div class="row"><label class="file" style="margin:0">Add chart image<input type="file" id="img" accept="image/*"></label><span id="imgs" class="mute">Needed to check your figures</span></div>
+    <label for="r1">Your answer <span class="mute" id="c1"></span></label><textarea id="r1" class="tall"></textarea>
+    <h3>Task 2</h3><label for="p2">Question</label><textarea id="p2"></textarea><label for="r2">Your answer <span class="mute" id="c2"></span></label><textarea id="r2" class="tall"></textarea>`,
+   speaking:`<p class="mute">Add each question with its own recording. Fill in only the parts you did. Only your own voice should be in the recordings.</p>`+
+    [[1,"Part 1: interview"],[2,"Part 2: long turn and follow-up"],[3,"Part 3: discussion"]].map(([n,h])=>`<h3>${h}</h3><div data-part="${n}"></div>
+    <div class="row"><button data-more="${n}" aria-label="Add question to Part ${n}">Add question</button><label class="file" style="margin:0">Choose audio files<input type="file" data-many="${n}" accept="audio/*,video/mp4" multiple aria-label="Choose audio files for Part ${n}"></label></div>`).join("")}[skill]||`
+    ${skill==="reading"?`<label for="mod">Test type</label><select id="mod"><option value="academic">Academic</option><option value="general">General Training</option></select>`:""}
+    <div class="two"><div><label for="ans">Your answers</label><textarea id="ans" class="tall" placeholder="1. library&#10;2. TRUE&#10;3. B"></textarea></div><div><label for="key">Answer key</label><textarea id="key" class="tall" placeholder="1. (the) library | Gap fill&#10;2. TRUE | True/False&#10;3. {B, D} | Choose two"></textarea></div></div>
+    <p class="mute">One answer per line. In the key, use " / " between accepted answers, ( ) for optional words and { } for answers in any order. The part after | is the question type, and you can leave it out.</p>`;
+  $("#add").innerHTML=`<h2>Add test</h2><div class="row seg" role="group" aria-label="Skill">${SK.map(s=>`<button data-s="${s}" aria-pressed="${s===skill}">${cap(s)}</button>`).join("")}</div>
+   <div class="two"><div><label for="ti">Name</label><input id="ti" maxlength="120" placeholder="For example: Cambridge 19, Test 2"></div><div><label for="da">Date</label><input id="da" type="date" value="${today()}"></div></div>${f}
+   <div class="row"><button class="main" id="save">Score it</button><span id="ae" class="err" role="alert"></span></div>
+   <h2>Import many at once</h2><p class="mute">Use a CSV file in the same format as examples/import_example.csv. Rows with a band become examiner-scored samples in the Accuracy tab.</p>
+   <label class="file">Choose CSV<input type="file" id="csv" accept=".csv,text/csv"></label><p id="ci" role="status"></p>`;
+  $$("[data-s]").forEach(b=>b.onclick=()=>{if(rec)stopRec();skill=b.dataset.s;drawAdd()});
+  if($("#mod"))$("#mod").value=S.settings.module;
+  for(const n of[1,2])if($("#r"+n))$("#r"+n).oninput=e=>$("#c"+n).textContent=(e.target.value.match(/\S+/g)||[]).length+" words";
+  if($("#img"))$("#img").onchange=e=>e.target.files[0]&&guard(async()=>{image=await sendImage(e.target.files[0]);$("#imgs").textContent="Image added"});
+  $$("[data-part]").forEach(box=>addTake(+box.dataset.part));
+  $$("[data-more]").forEach(b=>b.onclick=()=>addTake(+b.dataset.more).querySelector("input").focus());
+  $$("[data-many]").forEach(i=>i.onchange=()=>{const files=[...i.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),n=+i.dataset.many;i.value="";
+    // empty rows are filled first, so questions can be typed before the files are chosen
+    const free=takes(n).filter(t=>!t.audio&&!t.busy),rows=files.map((_,k)=>free[k]||addTake(n));rows.forEach(t=>t.busy=true);
+    guard(async()=>{for(const[k,file]of files.entries())await useAudio(file,rows[k])})});
+  $("#save").onclick=()=>guard(save);$("#csv").onchange=e=>e.target.files[0]&&importCsv(e.target.files[0])}
+async function guard(fn){const e=$("#ae");e.textContent="";try{await fn()}catch(x){e.textContent=x.name==="NotAllowedError"?"Allow the microphone for this page, then try again.":x.message}}
+async function save(){if(busy)return;const v=id=>$("#"+id)?.value??"";let input;
+  if(rec)throw Error("Stop the recording first.");
+  if(skill==="writing")input={task1:{prompt:v("p1"),response:v("r1"),image},task2:{prompt:v("p2"),response:v("r2")}};
+  else if(skill==="speaking"){const parts=[];
+    for(const n of[1,2,3])for(const[k,t]of takes(n).entries()){const question=t.querySelector("input").value.trim();
+      if(t.busy)throw Error("Wait until the audio is ready.");
+      if(t.audio)parts.push({part:n,question,audio:t.audio});else if(question)throw Error(`Part ${n}, question ${k+1} has no recording. Add one or remove the question.`)}
+    if(!parts.length)throw Error("Add a recording.");input={parts}}
+  else input={answers:v("ans"),key:v("key"),module:v("mod")};
+  busy=true;$("#save").disabled=true;try{const r=await post("/api/tests",{skill,title:v("ti"),day:v("da"),input});await openTest(r.id)}finally{busy=false;if($("#save"))$("#save").disabled=false}}
+const upload=async blob=>(await api("/api/files",{method:"POST",body:blob})).name;
+async function sendImage(file){const im=await createImageBitmap(file),k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);return upload(await new Promise(r=>c.toBlob(r,"image/jpeg",.9)))}
+const takes=n=>$$(`[data-part="${n}"] .crit`);
+function addTake(n){const t=document.createElement("div"),id=`q${n}-${Math.random().toString(36).slice(2,8)}`;t.className="crit";
+  t.innerHTML=`<label for="${id}">Question</label><input id="${id}"><div class="row"><button data-rec>Record</button><label class="file" style="margin:0">Choose audio file<input type="file" accept="audio/*,video/mp4"></label><button data-rm>Remove</button><span class="mute" role="status">No recording yet</span></div><audio controls preload="none" hidden style="width:100%"></audio>`;
+  $(`[data-part="${n}"]`).append(t);
+  t.querySelector("[type=file]").onchange=e=>{const file=e.target.files[0];e.target.value="";if(file)guard(()=>useAudio(file,t))};
+  t.querySelector("[data-rec]").onclick=()=>guard(async()=>{if(!rec)await startRec(t);else if(rec.take===t)stopRec();else throw Error("Stop the other recording first.")});
+  t.querySelector("[data-rm]").onclick=()=>{if(rec&&rec.take===t)stopRec();t.remove()};
+  return t}
+async function useAudio(blob,row){const m=row.querySelector("[role=status]"),p=row.querySelector("audio"),fail=x=>{row.busy=false;m.textContent="No recording yet";return Error(x)};
+  row.audio=null;row.busy=true;p.hidden=true;m.textContent="Preparing audio…";let buf;
+  try{const ctx=new AudioContext;buf=await ctx.decodeAudioData(await blob.arrayBuffer());ctx.close()}catch{throw fail("This audio file cannot be read. Try m4a, mp3 or wav.")}
+  if(buf.duration<3)throw fail("The recording is too short.");
+  const off=new OfflineAudioContext(1,Math.ceil(buf.duration*16000),16000),s=off.createBufferSource();s.buffer=buf;s.connect(off.destination);s.start();
+  const d=(await off.startRendering()).getChannelData(0),o=new DataView(new ArrayBuffer(44+d.length*2)),t=(p,x)=>[...x].forEach((c,i)=>o.setUint8(p+i,c.charCodeAt(0)));
+  t(0,"RIFF");o.setUint32(4,36+d.length*2,true);t(8,"WAVEfmt ");o.setUint32(16,16,true);o.setUint16(20,1,true);o.setUint16(22,1,true);o.setUint32(24,16000,true);o.setUint32(28,32000,true);o.setUint16(32,2,true);o.setUint16(34,16,true);t(36,"data");o.setUint32(40,d.length*2,true);
+  for(let i=0;i<d.length;i++)o.setInt16(44+i*2,Math.max(-1,Math.min(1,d[i]))*32767,true);
+  const w=new Blob([o],{type:"audio/wav"});try{row.audio=await upload(w)}catch(x){throw fail(x.message)}
+  row.busy=false;const sec=Math.round(buf.duration);m.textContent=`Ready: ${Math.floor(sec/60)} min ${sec%60} s`;p.src=URL.createObjectURL(w);p.hidden=false}
+async function startRec(t){const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}),r=new MediaRecorder(st),parts=[],t0=Date.now(),m=t.querySelector("[role=status]"),b=t.querySelector("[data-rec]");rec=r;r.take=t;t.audio=null;t.busy=true;
+  r.ondataavailable=e=>parts.push(e.data);const tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);m.textContent=`Recording ${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`},250);
+  r.onstop=()=>{clearInterval(tick);st.getTracks().forEach(t=>t.stop());rec=null;t.busy=false;if(view==="add"&&t.isConnected){b.textContent="Record again";guard(()=>useAudio(new Blob(parts,{type:r.mimeType}),t))}};
+  r.start();b.textContent="Stop"}
+function stopRec(){if(rec&&rec.state!=="inactive")rec.stop()}
+async function importCsv(file){const o=$("#ci");o.textContent="Importing…";try{const r=await api("/api/import",{method:"POST",body:await file.text()});o.innerHTML=`Added ${r.tests} test${r.tests===1?"":"s"} and ${r.golden} examiner-scored sample${r.golden===1?"":"s"}.${r.problems.map(p=>`<div class="err">${esc(p)}</div>`).join("")}`}catch(e){o.innerHTML=`<span class="err">${esc(e.message)}</span>`}$("#csv").value=""}
+
+/* ---------- accuracy ---------- */
+let lastAcc="";
+async function drawAcc(){const a=await api("/api/accuracy"),k=JSON.stringify(a);if(k===lastAcc||view!=="acc")return;lastAcc=k;const stale=a.samples.some(s=>s.stale);
+  $("#acc").innerHTML=`<h2>How close is the app to real examiners?</h2><p>Import essays and recordings that already have a real band. The app marks each one without seeing its band, measures the gap, and corrects its later scores. Correction starts at ${a.min} samples per type. Aim for 20 or more, across different bands.</p>
+  <div class="grid">${Object.entries(a.report).map(([k,r])=>`<div class="card"><div>${KIND[k]}</div>${r.n?`<div class="big">±${r.mae}</div><div class="mute">average error in bands, ${r.n} sample${r.n>1?"s":""}</div><div style="margin-top:8px">${r.within_half}% within half a band</div>${r.n>=10&&r.qwk!=null?`<div>Agreement (QWK) ${r.qwk}</div>`:""}`:'<div class="big">–</div><div class="mute">No scored samples yet</div>'}</div>`).join("")}</div>
+  ${stale?'<div class="note">You changed a model. Mark the samples again so the correction fits it.</div>':""}
+  <div class="row"><button class="main" id="goimp">Import samples</button>${a.samples.length?'<button id="again">Mark all samples again</button>':""}</div>
+  ${a.samples.length?`<h2>Samples</h2><table><tr><th>Sample</th><th>Type</th><th class="n">Examiner</th><th class="n">App</th><th></th></tr>${a.samples.map(s=>{const p=(a.report[s.kind].pairs||[]).find(p=>p.id===s.id);return`<tr><td>${esc(s.title)}${s.status==="error"?`<div class="err">${esc(s.note)}</div>`:""}</td><td>${KIND[s.kind]}</td><td class="n">${b1(s.human.band)}</td><td class="n">${s.stale?"–":s.status==="done"?b1(p?.app):s.status==="error"?"Failed":esc(s.note||"Waiting")}</td><td><button class="link" data-g="${s.id}" aria-label="Delete ${esc(s.title)}">Delete</button></td></tr>`}).join("")}</table>`:""}`;
+  $("#goimp").onclick=async()=>{await go("add");$("#csv").scrollIntoView({block:"center"})};if($("#again"))$("#again").onclick=async()=>{await post("/api/accuracy/run");drawAcc()};
+  $$("[data-g]").forEach(b=>b.onclick=async()=>{if(confirm("Delete this sample?")){await api("/api/golden/"+b.dataset.g,{method:"DELETE"});drawAcc()}})}
+
+/* ---------- settings ---------- */
+function drawSet(){const s=S.settings;$("#set").innerHTML=`<h2>Settings</h2><div class="two"><div><label for="target">Target band</label><input id="target" type="number" min="1" max="9" step="0.5" value="${esc(s.target)}"></div>
+  <div><label for="module">Test type</label><select id="module"><option value="academic">Academic</option><option value="general">General Training</option></select></div></div>
+  <label for="asr">Speech model</label><select id="asr"><option value="moona3k/mlx-qwen3-asr-0.6b-8bit">Qwen3-ASR 0.6B (small, default)</option><option value="moona3k/mlx-qwen3-asr-1.7b-8bit">Qwen3-ASR 1.7B (more accurate, needs more memory)</option></select>
+  <label for="provider">Where the scoring model runs</label><select id="provider"><option value="onnx">On this Mac (ONNX Runtime)</option><option value="openai">Online (OpenAI-compatible)</option></select>
+  <p class="note" id="priv" hidden>Your text and transcripts will be sent to this service. Recordings stay on this Mac. Put your key in the .env file as JUDGE_API_KEY.</p>
+  <p class="note" id="local" hidden>The bundled tiny model is for service testing only, not IELTS scoring. Local ONNX supports text only.</p>
+  <div class="two"><div><label for="model">Scoring model</label><input id="model" value="${esc(s.model)}"></div><div><label for="base_url">Address</label><input id="base_url" value="${esc(s.base_url)}"></div></div>
+  <div class="row"><button class="main" id="ss">Save</button><span id="sm" role="status"></span></div>`;
+  for(const k of["module","asr","provider"])$("#"+k).value=s[k];const pv=()=>{const l=$("#provider").value==="onnx";$("#priv").hidden=l;$("#local").hidden=!l};pv();$("#provider").onchange=pv;
+  $("#ss").onclick=async()=>{try{await post("/api/settings",Object.fromEntries(["target","module","asr","provider","model","base_url"].map(k=>[k,$("#"+k).value])));await refresh();$("#sm").textContent="Saved";health()}catch(e){$("#sm").innerHTML=`<span class="err">${esc(e.message)}</span>`}}}
+async function health(){try{const m=(await api("/api/health")).message;$("#health").textContent=m;$("#health").hidden=!m}catch{$("#health").textContent="The app has stopped. Run start.sh again.";$("#health").hidden=false}}
+go("home");health();setInterval(health,15000);
+setInterval(()=>{if(view==="home")refresh().catch(()=>{});if(view==="acc")drawAcc().catch(()=>{})},3000);
+</script>
+</body></html>

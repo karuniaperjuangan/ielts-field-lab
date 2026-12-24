@@ -1,0 +1,6 @@
+-r requirements.txt
+optimum-onnx[onnxruntime]==0.1.0
+optimum==2.1.0
+onnx==1.24.0
+# optimum-onnx needs transformers below 4.58
+transformers==4.57.6
