@@ -18,10 +18,31 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import judge as J
+import local_speaking_onnx as L
 import scoring as S
 import speech
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv():
+    env_path = ROOT / ".env"
+    if not env_path.is_file():
+        return
+    for line in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or "=" not in s:
+            continue
+        k, v = s.split("=", 1)
+        k = k.strip()
+        v = v.strip().strip("'\"")
+        if k and k not in os.environ:
+            os.environ[k] = v
+
+
+_load_dotenv()
+if os.environ.get("OPENAI_API_KEY") and not os.environ.get("JUDGE_API_KEY"):
+    os.environ["JUDGE_API_KEY"] = os.environ["OPENAI_API_KEY"]
 DATA = Path(os.environ.get("IELTS_DATA", ROOT / "data"))
 FILES = DATA / "files"
 FILES.mkdir(parents=True, exist_ok=True)
@@ -47,18 +68,26 @@ def run(sql, *args):
 
 
 DEFAULTS = {"provider": "onnx", "base_url": "http://127.0.0.1:8322/v1", "model": "local-onnx",
-            "asr": "moona3k/mlx-qwen3-asr-0.6b-8bit", "module": "academic", "target": "7"}
+            "asr": "moona3k/mlx-qwen3-asr-0.6b-8bit", "module": "academic", "target": "7",
+            "speaking_engine": "gop_llm"}
 
 
 def settings():
     saved = {r["k"]: r["v"] for r in run("SELECT * FROM settings") if r["k"] in DEFAULTS}
     if saved.get("provider") == "ollama":          # databases from before the ONNX service
         saved.update({k: DEFAULTS[k] for k in ("provider", "base_url", "model")})
+    if saved.get("speaking_engine") not in (None, "gop_llm", "local_onnx"):
+        saved["speaking_engine"] = DEFAULTS["speaking_engine"]
     return {**DEFAULTS, **saved}
 
 
 def signature(cfg, kind):
-    return f"{cfg['provider']}:{cfg['model']}" + (":" + cfg["asr"] + ":" + speech.PHONE_MODEL if kind == "speaking" else "")
+    if kind != "speaking":
+        return f"{cfg['provider']}:{cfg['model']}"
+    eng = cfg.get("speaking_engine", "gop_llm")
+    if eng == "local_onnx":
+        return f"local_onnx:{L.ACOUSTIC_REPO}:{L.MULTIMODAL_REPO}:{cfg['asr']}"
+    return f"{cfg['provider']}:{cfg['model']}:{cfg['asr']}:{speech.PHONE_MODEL}"
 
 
 def golden(kind, cfg, skip=None):
@@ -95,8 +124,32 @@ def mark_text(kind, prompt, response, image, cfg, progress, skip=None):
     return J.judge(cfg, kind, prompt, response, anchors(kind, skip), facts, file_path(image), progress)
 
 
-def mark_speaking(prompt, audio, cfg, progress, skip=None):
-    a = speech.analyse(file_path(audio), cfg["asr"], progress)
+def _transcribe_and_free(pcm, asr_model, progress):
+    progress("Writing the transcript")
+    chunks = speech.transcribe(pcm, asr_model)
+    speech.free_memory()
+    if not chunks:
+        raise ValueError("No English speech was found in the recording.")
+    return chunks
+
+
+def mark_speaking(prompt, audio, cfg, progress, skip=None, part_number=2):
+    eng = cfg.get("speaking_engine", "gop_llm")
+    wav_path = file_path(audio)
+    if eng == "local_onnx":
+        pcm = speech.read_wav(wav_path)
+        if len(pcm) < 3 * speech.SR:
+            raise ValueError("The recording is too short.")
+        if float(abs(pcm).max()) < 0.005:
+            raise ValueError("The recording is silent. Check the microphone.")
+        chunks = _transcribe_and_free(pcm, cfg["asr"], progress)
+        transcript = " ".join(c["text"].strip() for c in chunks)
+        return L.evaluate_speaking_local(
+            pcm=pcm, transcript=transcript, prompt=prompt, part_number=part_number,
+            progress=progress, unload_after=True,
+        )
+
+    a = speech.analyse(wav_path, cfg["asr"], progress)
     facts = {**a["fluency"], "minutes": round(a["seconds"] / 60, 1)}
     r = J.judge(cfg, "speaking", prompt, a["transcript"], anchors("speaking", skip), facts, None, progress)
     r["raw"]["P"] = a["raw_pronunciation"]
@@ -140,6 +193,58 @@ def pronunciation_feedback(a):
 
 def mark_speaking_parts(items, cfg, progress):
     """items: [{part, question, audio}]. Bands per IELTS part and across all of them."""
+    eng = cfg.get("speaking_engine", "gop_llm")
+    if eng == "local_onnx":
+        recorded = []
+        for i, item in enumerate(items, 1):
+            wav_path = file_path(item["audio"])
+            pcm = speech.read_wav(wav_path)
+            if len(pcm) < 3 * speech.SR:
+                raise ValueError("The recording is too short.")
+            if float(abs(pcm).max()) < 0.005:
+                raise ValueError("The recording is silent. Check the microphone.")
+            chunks = _transcribe_and_free(pcm, cfg["asr"], lambda s, i=i: progress(f"Recording {i} of {len(items)}: {s}"))
+            tr = " ".join(c["text"].strip() for c in chunks)
+            recorded.append({"part": item["part"], "question": item.get("question", ""),
+                             "audio": item["audio"], "pcm": pcm, "transcript": tr,
+                             "seconds": round(len(pcm) / speech.SR)})
+
+        parts = []
+        for n in sorted({r["part"] for r in recorded}):
+            recs = [r for r in recorded if r["part"] == n]
+            pcm_all = L.np.concatenate([r["pcm"] for r in recs])
+            prompt = f"IELTS Speaking Part {n}\n" + "\n".join(r["question"] for r in recs)
+            tr_all = "\n\n".join(r["transcript"] for r in recs)
+            r = L.evaluate_speaking_local(
+                pcm=pcm_all, transcript=tr_all, prompt=prompt, part_number=n,
+                progress=lambda s, n=n: progress(f"Part {n}: {s}"), unload_after=True,
+            )
+            rec_summaries = [{"part": x["part"], "question": x["question"], "audio": x["audio"],
+                              "transcript": x["transcript"], "words": [], "seconds": x["seconds"]} for x in recs]
+            parts.append({**finish(r, "speaking", cfg), "part": n, "speech": r["speech"], "recordings": rec_summaries})
+
+        total_sec = max(1, sum(p["speech"]["seconds"] for p in parts))
+        raw = {c: sum(p["raw"][c] * max(1, p["speech"]["seconds"]) for p in parts) / total_sec
+               for c in S.CRITERIA["speaking"]}
+        feedback = {"P": parts[0]["feedback"]["P"]}
+        for key in ("strengths", "next_steps"):
+            ranked = [s for row in zip_longest(*[p["feedback"][key] for p in parts]) for s in row if s]
+            feedback[key] = list(dict.fromkeys(ranked))[:4]
+        total_speech = {
+            "transcript": "\n\n".join(r["transcript"] for r in recorded),
+            "words": [],
+            "fluency": parts[0]["speech"]["fluency"],
+            "pitch_movement": parts[0]["speech"]["pitch_movement"],
+            "sound_accuracy": round(min(1.0, max(0.0, (raw["P"] - 1.0) / 8.0)), 3),
+            "problem_sounds": [],
+            "raw_pronunciation": round(raw["P"], 2),
+            "seconds": total_sec,
+        }
+        return {**finish({"raw": raw, "feedback": feedback}, "speaking", cfg),
+                "marked_by": "Local Speaking ONNX",
+                "speech": total_speech, "parts": parts,
+                "missing": [n for n in (1, 2, 3) if n not in {p["part"] for p in parts}]}
+
     progress("Loading the pronunciation model")
     phones = speech.PhoneModel()
     recorded = []
@@ -315,8 +420,8 @@ def import_csv(text):
 def health():
     cfg = settings()
     if cfg["provider"] != "onnx":
-        has = bool(os.environ.get("JUDGE_API_KEY") or os.environ.get("OPENCODE_API_KEY"))
-        return "" if has else "No API key found. Add JUDGE_API_KEY to the .env file and restart."
+        has = bool(os.environ.get("JUDGE_API_KEY") or os.environ.get("OPENCODE_API_KEY") or os.environ.get("OPENAI_API_KEY"))
+        return "" if has else "No API key found. Add OPENAI_API_KEY (or JUDGE_API_KEY) to the .env file and restart."
     try:
         with urllib.request.urlopen(cfg["base_url"].rstrip("/") + "/models", timeout=2) as r:
             names = {m["id"] for m in json.load(r)["data"]}
@@ -344,7 +449,9 @@ def accuracy():
 
 def save_settings(d):
     clean = {k: str(d[k]).strip() for k in DEFAULTS if d.get(k)}
-    if clean.get("provider", "onnx") not in ("onnx", "openai") or clean.get("module", "academic") not in ("academic", "general"):
+    if (clean.get("provider", "onnx") not in ("onnx", "openai")
+            or clean.get("module", "academic") not in ("academic", "general")
+            or clean.get("speaking_engine", "gop_llm") not in ("gop_llm", "local_onnx")):
         raise ValueError("Unknown option.")
     if "base_url" in clean and not re.match(r"https?://", clean["base_url"]):
         raise ValueError("The address must start with http:// or https://")
