@@ -151,5 +151,16 @@ Upload each 16 kHz mono WAV file with `POST /api/files`, which returns `{"name":
 ```
 
 ## License
-The code is under the [MIT License](LICENSE). It does not cover the downloaded models, which have their own
-licenses, or the IELTS band descriptor wording in `guidelines/`, which belongs to the IELTS partners.
+This project has two licenses. Which one applies depends on the pronunciation model you use.
+
+| How you use it | License |
+|---|---|
+| With `kaylazima/xlsr-english-01-c22-wide-kd-gptq-int4-onnx` (the default) | [GNU AGPL-3.0](LICENSE-AGPL-3.0), for the app together with the model |
+| With a different model that does not require AGPL | [MIT](LICENSE) |
+
+The app uses the AGPL model unless you replace it: change `PHONE_MODEL`, `PHONE_REVISION` and `PHONE_FILE` in
+`app/speech.py`, and check the new model's labels and license. Under AGPL-3.0, if you share the app or let others
+use a modified version over a network, you must offer them its source.
+
+Other downloaded models have their own licenses. Neither license here covers the IELTS band descriptor wording
+in `guidelines/`, which belongs to the IELTS partners.
