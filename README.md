@@ -149,3 +149,7 @@ Upload each 16 kHz mono WAV file with `POST /api/files`, which returns `{"name":
   {"part": 3, "question": "How has shopping changed?", "audio": "<name>"}
 ]}}
 ```
+
+## License
+The code is under the [MIT License](LICENSE). It does not cover the downloaded models, which have their own
+licenses, or the IELTS band descriptor wording in `guidelines/`, which belongs to the IELTS partners.
